@@ -40,99 +40,128 @@ SpecFlow never reimplements what either framework already does well.
 
 ## Lifecycle
 
-### Looping Workflow
+### Diagram 1: Main Lifecycle
+
+The happy path through all 6 skills, with gates and triage entry.
 
 ```dot
-digraph specflow {
+digraph lifecycle {
     // Entry / exit
-    "New feature, PR feedback,\naccepted improvement,\nor spec drift detected" [shape=doublecircle];
+    "Trigger\n(new feature, feedback,\nimprovement, or drift)" [shape=doublecircle];
     "Cycle complete" [shape=doublecircle];
 
-    // Triage (orchestrator-level logic, not a standalone skill)
-    "Read actual code + specs" [shape=box];
+    // Triage
     "What kind of change?" [shape=diamond];
 
-    // Skills (actions)
-    "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" [shape=box];
-    "specflow:plan\n(write tasks.md,\nassess confidence)" [shape=box];
-    "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [shape=box];
-    "specflow:review\n(create PR, triage\nreview comments)" [shape=box];
-    "specflow:archive\n(merge deltas into\nliving specs)" [shape=box];
-    "specflow:reflect\n(generate improvement\nsuggestions, high bar filter)" [shape=box];
+    // Skills
+    "specflow:brainstorm" [shape=box];
+    "specflow:plan" [shape=box];
+    "specflow:implement" [shape=box];
+    "specflow:review" [shape=box];
+    "specflow:archive" [shape=box];
+    "specflow:reflect" [shape=box];
 
-    // Gates (decisions)
-    "Gate 1: Human approves\ndesign + delta spec?" [shape=diamond];
+    // Gates
+    "Gate 1: Human approves?" [shape=diamond];
     "Gate 2: Confidence >= 9?" [shape=diamond];
-    "Gate 2b: Human approves plan?" [shape=diamond];
-    "Gate 3: Human approves\nimplementation?" [shape=diamond];
-    "Comment type?" [shape=diamond];
-    "Fix complexity?" [shape=diamond];
-    "Gate 4: Human decides\nmerge / keep / discard?" [shape=diamond];
-
-    // States
-    "PR comments arrive" [shape=ellipse];
-    "Branch paused\n(resume via new triage)" [shape=ellipse];
-    "Suggestions saved to\nopenspec/improvements/" [shape=ellipse];
-
-    // Warnings
-    "NEVER auto-apply\nimprovement suggestions" [shape=octagon, style=filled, fillcolor=red, fontcolor=white];
-
-    // === FLOW ===
-
-    // Entry → Triage
-    "New feature, PR feedback,\naccepted improvement,\nor spec drift detected" -> "Read actual code + specs";
-    "Read actual code + specs" -> "What kind of change?";
+    "Gate 2b: Human approves?" [shape=diamond];
+    "Gate 3: Human approves?" [shape=diamond];
+    "Gate 4: Merge / keep / discard?" [shape=diamond];
 
     // Triage routing
-    "What kind of change?" -> "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" [label="affects WHAT\nsystem should do"];
-    "What kind of change?" -> "specflow:plan\n(write tasks.md,\nassess confidence)" [label="affects HOW\nwe build it"];
-    "What kind of change?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="affects only\nthe CODE"];
+    "Trigger\n(new feature, feedback,\nimprovement, or drift)" -> "What kind of change?";
+    "What kind of change?" -> "specflow:brainstorm" [label="affects WHAT"];
+    "What kind of change?" -> "specflow:plan" [label="affects HOW"];
+    "What kind of change?" -> "specflow:implement" [label="code only"];
 
-    // Brainstorm → Gate 1
-    "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" -> "Gate 1: Human approves\ndesign + delta spec?";
-    "Gate 1: Human approves\ndesign + delta spec?" -> "specflow:plan\n(write tasks.md,\nassess confidence)" [label="approved"];
-    "Gate 1: Human approves\ndesign + delta spec?" -> "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" [label="revise"];
+    // Main flow
+    "specflow:brainstorm" -> "Gate 1: Human approves?";
+    "Gate 1: Human approves?" -> "specflow:plan" [label="yes"];
+    "Gate 1: Human approves?" -> "specflow:brainstorm" [label="revise"];
 
-    // Plan → Gate 2 (conditional)
-    "specflow:plan\n(write tasks.md,\nassess confidence)" -> "Gate 2: Confidence >= 9?";
-    "Gate 2: Confidence >= 9?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="yes, auto-proceed"];
-    "Gate 2: Confidence >= 9?" -> "Gate 2b: Human approves plan?" [label="no, present to human"];
-    "Gate 2b: Human approves plan?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="approved"];
-    "Gate 2b: Human approves plan?" -> "specflow:plan\n(write tasks.md,\nassess confidence)" [label="revise"];
+    "specflow:plan" -> "Gate 2: Confidence >= 9?";
+    "Gate 2: Confidence >= 9?" -> "specflow:implement" [label="yes, auto-proceed"];
+    "Gate 2: Confidence >= 9?" -> "Gate 2b: Human approves?" [label="no"];
+    "Gate 2b: Human approves?" -> "specflow:implement" [label="yes"];
+    "Gate 2b: Human approves?" -> "specflow:plan" [label="revise"];
 
-    // Implement → Gate 3
-    "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" -> "Gate 3: Human approves\nimplementation?";
-    "Gate 3: Human approves\nimplementation?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="approved"];
-    "Gate 3: Human approves\nimplementation?" -> "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" [label="needs redesign"];
-    "Gate 3: Human approves\nimplementation?" -> "specflow:plan\n(write tasks.md,\nassess confidence)" [label="needs replan"];
-    "Gate 3: Human approves\nimplementation?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="needs code fix"];
+    "specflow:implement" -> "Gate 3: Human approves?" [label="full mode"];
+    "Gate 3: Human approves?" -> "specflow:review" [label="yes"];
+    "Gate 3: Human approves?" -> "specflow:implement" [label="code fix"];
 
-    // Review → PR comment loop
-    "specflow:review\n(create PR, triage\nreview comments)" -> "PR comments arrive";
-    "PR comments arrive" -> "Comment type?";
-    "Comment type?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="trivial fix\n(typo, style, naming)\nfast-track in review"];
-    "Comment type?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="code-only fix\n(non-trivial)\npatch mode"];
-    "Comment type?" -> "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" [label="design flaw\n(via triage)"];
-    "Comment type?" -> "Fix complexity?" [label="spec impact"];
-    "Fix complexity?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="minor + low risk:\nfix in review"];
-    "Fix complexity?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="major OR high risk:\npatch mode"];
+    "specflow:review" -> "Gate 4: Merge / keep / discard?" [label="all comments\nresolved"];
+    "Gate 4: Merge / keep / discard?" -> "specflow:archive" [label="merge"];
+    "Gate 4: Merge / keep / discard?" -> "Cycle complete" [label="keep / discard"];
 
-    // Patch mode returns to review, not Gate 3
-    "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" -> "specflow:review\n(create PR, triage\nreview comments)" [label="patch mode\ncomplete", style=dashed];
-    "Comment type?" -> "Gate 4: Human decides\nmerge / keep / discard?" [label="all resolved"];
+    "specflow:archive" -> "specflow:reflect";
+    "specflow:reflect" -> "Cycle complete";
+}
+```
 
-    // Gate 4 → Archive
-    "Gate 4: Human decides\nmerge / keep / discard?" -> "specflow:archive\n(merge deltas into\nliving specs)" [label="merge"];
-    "Gate 4: Human decides\nmerge / keep / discard?" -> "Branch paused\n(resume via new triage)" [label="keep"];
-    "Gate 4: Human decides\nmerge / keep / discard?" -> "Cycle complete" [label="discard"];
+### Diagram 2: Gate 3 Re-entry
 
-    // Archive → Reflect
-    "specflow:archive\n(merge deltas into\nliving specs)" -> "specflow:reflect\n(generate improvement\nsuggestions, high bar filter)";
+When the human reviews implementation and routes back to an earlier phase.
 
-    // Reflect → end
-    "specflow:reflect\n(generate improvement\nsuggestions, high bar filter)" -> "Suggestions saved to\nopenspec/improvements/";
-    "Suggestions saved to\nopenspec/improvements/" -> "Cycle complete";
-    "Suggestions saved to\nopenspec/improvements/" -> "NEVER auto-apply\nimprovement suggestions";
+```dot
+digraph gate3 {
+    "Gate 3: Human approves\nimplementation?" [shape=diamond];
+
+    "specflow:review" [shape=box];
+    "specflow:brainstorm" [shape=box];
+    "specflow:plan" [shape=box];
+    "specflow:implement" [shape=box];
+
+    "Gate 3: Human approves\nimplementation?" -> "specflow:review" [label="approved"];
+    "Gate 3: Human approves\nimplementation?" -> "specflow:brainstorm" [label="needs redesign"];
+    "Gate 3: Human approves\nimplementation?" -> "specflow:plan" [label="needs replan"];
+    "Gate 3: Human approves\nimplementation?" -> "specflow:implement" [label="needs code fix"];
+}
+```
+
+### Diagram 3: PR Comment Triage (inside specflow:review)
+
+How review handles incoming PR comments, including fast-track and patch mode.
+
+```dot
+digraph pr_comments {
+    "PR comment arrives" [shape=doublecircle];
+    "Back to review loop" [shape=doublecircle];
+
+    "Comment type?" [shape=diamond];
+    "Spec impact complexity?" [shape=diamond];
+
+    "Fast-track: fix in review\n(no Gate 3)" [shape=box];
+    "specflow:implement\n(patch mode)" [shape=box];
+    "specflow:brainstorm\n(via triage)" [shape=box];
+    "Update delta spec +\nfix in review" [shape=box];
+    "Update delta spec +\nroute to implement\n(patch mode)" [shape=box];
+
+    "NEVER auto-apply\nimprovement suggestions" [shape=octagon, style=filled, fillcolor=red, fontcolor=white];
+
+    // Entry
+    "PR comment arrives" -> "Comment type?";
+
+    // Trivial
+    "Comment type?" -> "Fast-track: fix in review\n(no Gate 3)" [label="trivial\n(typo, style, naming)"];
+    "Fast-track: fix in review\n(no Gate 3)" -> "Back to review loop";
+
+    // Code-only non-trivial
+    "Comment type?" -> "specflow:implement\n(patch mode)" [label="code-only\n(non-trivial)"];
+    "specflow:implement\n(patch mode)" -> "Back to review loop" [style=dashed];
+
+    // Spec impact → complexity check
+    "Comment type?" -> "Spec impact complexity?" [label="spec impact"];
+    "Spec impact complexity?" -> "Update delta spec +\nfix in review" [label="minor + low risk"];
+    "Spec impact complexity?" -> "Update delta spec +\nroute to implement\n(patch mode)" [label="major OR high risk\n(API, security,\nconcurrency, migration)"];
+    "Update delta spec +\nfix in review" -> "Back to review loop";
+    "Update delta spec +\nroute to implement\n(patch mode)" -> "Back to review loop" [style=dashed];
+
+    // Design flaw
+    "Comment type?" -> "specflow:brainstorm\n(via triage)" [label="design flaw"];
+
+    // All done
+    "Comment type?" -> "Gate 4" [label="all resolved"];
+    "Gate 4" [shape=diamond];
 }
 ```
 
