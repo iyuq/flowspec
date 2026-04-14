@@ -1,0 +1,6 @@
+[submodule "references/OpenSpec"]
+	path = references/OpenSpec
+	url = https://github.com/Fission-AI/OpenSpec.git
+[submodule "references/superpowers"]
+	path = references/superpowers
+	url = https://github.com/obra/superpowers.git

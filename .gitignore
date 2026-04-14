@@ -1,2 +1,1 @@
-# Reference projects (read-only, not part of this project)
-references/
+# Reference projects are tracked as git submodules in references/
