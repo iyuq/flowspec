@@ -18,12 +18,15 @@ Neither framework covers both. SpecFlow bridges them.
 ### Source of Truth Hierarchy
 
 ```
-1. Code       — what actually exists and runs (highest authority)
-2. Living specs — what the system should do (may lag behind code)
+1. Code       — what actually exists and runs (highest authority for CURRENT STATE)
+2. Living specs — what the system should do (authority for APPROVED INTENT)
 3. Design docs  — what we decided and why (point-in-time snapshots)
 ```
 
-When specs and code disagree, code wins. The drift gets flagged and fixed.
+**Arbitration when code and spec disagree:**
+- To understand what the system **currently does** → read code. Code is reality.
+- To understand what the system **should do** → read specs. Specs are approved intent.
+- When they disagree, both facts matter: code tells you the current state, spec tells you the desired state. The disagreement is either a **bug** (code is wrong, spec is correct) or **spec drift** (code evolved, spec is stale). Drift detection (see below) determines which, or flags to a human when unclear.
 
 ### Relationship Between Frameworks
 
@@ -108,11 +111,14 @@ digraph specflow {
     "specflow:review\n(create PR, triage\nreview comments)" -> "PR comments arrive";
     "PR comments arrive" -> "Comment type?";
     "Comment type?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="trivial fix\n(typo, style, naming)\nfast-track in review"];
-    "Comment type?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="code-only fix\n(non-trivial)"];
-    "Comment type?" -> "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" [label="design flaw"];
-    "Comment type?" -> "Fix complexity?";
-    "Fix complexity?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="minor: update delta\n+ fix in review"];
-    "Fix complexity?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="major: route to\nimplement via triage"];
+    "Comment type?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="code-only fix\n(non-trivial)\npatch mode"];
+    "Comment type?" -> "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" [label="design flaw\n(via triage)"];
+    "Comment type?" -> "Fix complexity?" [label="spec impact"];
+    "Fix complexity?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="minor + low risk:\nfix in review"];
+    "Fix complexity?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="major OR high risk:\npatch mode"];
+
+    // Patch mode returns to review, not Gate 3
+    "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" -> "specflow:review\n(create PR, triage\nreview comments)" [label="patch mode\ncomplete", style=dashed];
     "Comment type?" -> "Gate 4: Human decides\nmerge / keep / discard?" [label="all resolved"];
 
     // Gate 4 → Archive
@@ -153,9 +159,11 @@ No artifacts, no gates, no process — just a routing decision grounded in code.
 
 | Feedback source | Evaluation | Routes to |
 |---|---|---|
-| PR reviewer says "wrong approach" | Design flaw | **brainstorm** |
-| PR reviewer says "missing edge case" | Spec gap | **brainstorm** or **plan** |
-| PR reviewer says "fix this code" | Code-only | **implement** |
+| PR reviewer says "wrong approach" | Design flaw | **brainstorm** (via triage) |
+| PR reviewer says "missing edge case" (minor) | Minor spec gap | **review** fixes directly + updates delta spec |
+| PR reviewer says "missing edge case" (major) | Major spec gap | **implement** (patch mode) + delta spec update |
+| PR reviewer says "fix this typo" | Trivial | **review** fast-tracks directly |
+| PR reviewer says "fix this code" (non-trivial) | Code-only | **implement** (patch mode) |
 | Accepted improvement suggestion | Depends on scope | **triage** |
 | Living specs drifted from code | Spec inconsistency | **triage** |
 
@@ -331,7 +339,11 @@ Living specs get healed naturally as a side effect of every feature cycle.
 
 ### 3. specflow:implement
 
-**Trigger:** Plan approved (or auto-approved), or triage routes here for code-only fixes.
+**Trigger:** Plan approved (or auto-approved), or routed here for code fixes from review or triage.
+
+**Two modes:**
+
+#### Full mode (entry from plan)
 
 **Inputs:**
 - Implementation plan: `openspec/changes/<feature-name>/tasks.md`.
@@ -367,7 +379,39 @@ Living specs get healed naturally as a side effect of every feature cycle.
    └── Any delta spec requirement NOT implemented?
 ```
 
-**Gate 3:** Human reviews implementation. Can approve, or route back to brainstorm (redesign), plan (replan), or implement (code fix).
+#### Patch mode (entry from review or triage for targeted fixes)
+
+**Inputs:**
+- The specific PR comment or feedback that triggered the fix.
+- The relevant delta spec (if spec-impact).
+- No `tasks.md` required — the fix is scoped by the comment, not a plan.
+
+**Process:**
+
+```
+1. Load context for the fix
+   ├── Read the actual code being changed
+   ├── Read the PR comment / feedback that describes the issue
+   ├── Read relevant delta spec (if spec was updated by review)
+   └── Understand the scope: what exactly needs to change and why
+
+2. Execute the fix — same Superpowers delegation
+   ├── Write failing test that reproduces the issue
+   ├── Implement the fix (TDD red-green-refactor)
+   ├── verification-before-completion (verify fix + no regressions)
+   └── Commit with reference to the PR comment
+
+3. Self-review
+   ├── Run full test suite — verify all pass
+   ├── Does fix address the specific feedback?
+   └── Any unintended side effects?
+```
+
+**Patch mode exits back to review** (not Gate 3) — the fix was requested during PR review, so it returns to the review loop for the reviewer to verify. Gate 3 is only for full-mode implementation completion.
+
+#### Gate 3 (full mode only)
+
+Human reviews implementation. Can approve, or route back to brainstorm (redesign), plan (replan), or implement (code fix).
 
 **Key principle:** This skill is thin — mostly delegation to Superpowers' execution engine with spec-awareness layered on top.
 
@@ -402,15 +446,17 @@ Living specs get healed naturally as a side effect of every feature cycle.
    │   │   │       no Gate 3. Stays entirely within review.
    │   │   │
    │   │   ├── Code-only fix (non-trivial logic, but no spec impact)
-   │   │   │   └── Route to specflow:implement via triage
+   │   │   │   └── Route to specflow:implement (patch mode)
+   │   │   │       → returns to review loop when done
    │   │   │
-   │   │   ├── Spec impact — evaluate complexity:
-   │   │   │   ├── Minor (add a guard, handle edge case, ≤ ~10 lines)
+   │   │   ├── Spec impact — evaluate complexity AND risk:
+   │   │   │   ├── Minor (low risk, limited scope)
    │   │   │   │   └── Update delta spec → fix in review → re-verify
    │   │   │   │       → push → respond
-   │   │   │   └── Major (new component, multi-file change, architectural)
+   │   │   │   └── Major (any of: public API change, concurrency,
+   │   │   │       security, data migration, multi-file, architectural)
    │   │   │       └── Update delta spec → route to specflow:implement
-   │   │   │           via triage
+   │   │   │           (patch mode) → returns to review loop
    │   │   │
    │   │   ├── Design flaw (wrong approach, architectural issue)
    │   │   │   └── Flag to human: "Design change needed.
@@ -431,7 +477,8 @@ Living specs get healed naturally as a side effect of every feature cycle.
 - Accepted comments that reveal spec gaps update the delta spec immediately.
 - Design-level disagreements route back through triage, not silently "fixed."
 - Trivial fixes (typo, style, naming) are fast-tracked within review — no Gate 3 round-trip.
-- Major spec-impact fixes route to implement via triage — review doesn't become a second implementation engine.
+- Major spec-impact fixes route to implement (patch mode) — review doesn't become a second implementation engine.
+- Complexity is assessed by risk, not just size: public API changes, concurrency, security, and data migrations are always "major" regardless of line count.
 
 ---
 
@@ -595,12 +642,13 @@ OpenSpec and Superpowers produce different artifact formats. SpecFlow bridges th
 ## Design Decisions
 
 1. **Bridge, not replace.** Both upstream projects evolve independently. SpecFlow orchestrates them without forking or reimplementing.
-2. **Code is source of truth.** Specs describe intent. When they disagree, code wins and drift gets flagged and fixed.
+2. **Code is current reality; specs are approved intent.** Code tells you what the system does now. Specs tell you what it should do. When they disagree, the disagreement is either a bug (code wrong) or drift (spec stale) — drift detection arbitrates, or flags to a human.
 3. **AI self-serves before asking humans.** Questions that can be answered by reading code, docs, tests, or git history are answered by the AI. Humans are only asked for judgment calls.
 4. **Confidence gating with objective guardrails.** High-confidence plans proceed automatically. Confidence >= 9 requires passing objective prerequisites (full spec coverage, no new deps, verified paths, established patterns). This prevents overconfident auto-approval.
 5. **Reflection is curated, not auto-applied.** Improvement suggestions are saved for independent human evaluation. Only truly impactful, generalizable, evidence-backed suggestions survive the filter.
 6. **Looping, not linear.** Any feedback can route back to the appropriate phase. PR comments that reveal design flaws go back to brainstorm, not patched over in code.
 7. **Living specs heal naturally.** Drift between code and specs is detected and fixed as a side effect of every feature cycle, not as a separate maintenance task.
 8. **Single source of truth for deltas.** Delta specs live only in `openspec/changes/<feature>/specs/`. Design docs reference them but never duplicate them, preventing desynchronization.
-9. **Review doesn't reimplement implement.** Trivial PR fixes are fast-tracked in review. Non-trivial code changes route to implement via triage. Review handles PR lifecycle and comment triage, not substantial code authoring.
+9. **Review doesn't reimplement implement.** Trivial PR fixes are fast-tracked in review. Non-trivial code changes route to implement in patch mode (returns to review, not Gate 3). Review handles PR lifecycle and comment triage, not substantial code authoring.
+11. **Implement has two modes.** Full mode (from plan) requires `tasks.md` and goes through Gate 3. Patch mode (from review) takes a single fix, uses TDD, and returns directly to the review loop. This prevents review-routed fixes from requiring full plan infrastructure.
 10. **Triage is routing, not a skill.** The entry decision (what/how/code-only) is orchestrator-level logic performed by the AI at conversation start, not a formal phase with its own process or artifacts.
