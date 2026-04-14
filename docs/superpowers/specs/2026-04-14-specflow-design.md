@@ -45,7 +45,7 @@ digraph specflow {
     "New feature, PR feedback,\naccepted improvement,\nor spec drift detected" [shape=doublecircle];
     "Cycle complete" [shape=doublecircle];
 
-    // Triage
+    // Triage (orchestrator-level logic, not a standalone skill)
     "Read actual code + specs" [shape=box];
     "What kind of change?" [shape=diamond];
 
@@ -63,10 +63,12 @@ digraph specflow {
     "Gate 2b: Human approves plan?" [shape=diamond];
     "Gate 3: Human approves\nimplementation?" [shape=diamond];
     "Comment type?" [shape=diamond];
+    "Fix complexity?" [shape=diamond];
     "Gate 4: Human decides\nmerge / keep / discard?" [shape=diamond];
 
     // States
     "PR comments arrive" [shape=ellipse];
+    "Branch paused\n(resume via new triage)" [shape=ellipse];
     "Suggestions saved to\nopenspec/improvements/" [shape=ellipse];
 
     // Warnings
@@ -105,14 +107,18 @@ digraph specflow {
     // Review → PR comment loop
     "specflow:review\n(create PR, triage\nreview comments)" -> "PR comments arrive";
     "PR comments arrive" -> "Comment type?";
-    "Comment type?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="code-only fix"];
+    "Comment type?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="trivial fix\n(typo, style, naming)\nfast-track in review"];
+    "Comment type?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="code-only fix\n(non-trivial)"];
     "Comment type?" -> "specflow:brainstorm\n(read code, 0-7 Qs,\ndesign + delta spec)" [label="design flaw"];
-    "Comment type?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="spec impact:\nupdate delta + fix"];
+    "Comment type?" -> "Fix complexity?";
+    "Fix complexity?" -> "specflow:review\n(create PR, triage\nreview comments)" [label="minor: update delta\n+ fix in review"];
+    "Fix complexity?" -> "specflow:implement\n(delegate to Superpowers:\nTDD, debug, verify)" [label="major: route to\nimplement via triage"];
     "Comment type?" -> "Gate 4: Human decides\nmerge / keep / discard?" [label="all resolved"];
 
     // Gate 4 → Archive
     "Gate 4: Human decides\nmerge / keep / discard?" -> "specflow:archive\n(merge deltas into\nliving specs)" [label="merge"];
-    "Gate 4: Human decides\nmerge / keep / discard?" -> "Cycle complete" [label="keep / discard"];
+    "Gate 4: Human decides\nmerge / keep / discard?" -> "Branch paused\n(resume via new triage)" [label="keep"];
+    "Gate 4: Human decides\nmerge / keep / discard?" -> "Cycle complete" [label="discard"];
 
     // Archive → Reflect
     "specflow:archive\n(merge deltas into\nliving specs)" -> "specflow:reflect\n(generate improvement\nsuggestions, high bar filter)";
@@ -123,6 +129,16 @@ digraph specflow {
     "Suggestions saved to\nopenspec/improvements/" -> "NEVER auto-apply\nimprovement suggestions";
 }
 ```
+
+### Triage (Orchestrator Logic)
+
+Triage is **not a standalone skill** — it is lightweight routing logic performed by the AI at conversation start or when feedback re-enters the cycle. The AI reads the actual code involved, reads the relevant specs, compares against code reality, and routes to the appropriate skill:
+
+1. Affects **what** the system should do? → `specflow:brainstorm`
+2. Affects **how** we build it? → `specflow:plan`
+3. Affects **only the code**? → `specflow:implement`
+
+No artifacts, no gates, no process — just a routing decision grounded in code.
 
 ### Human Gates
 
@@ -142,6 +158,10 @@ digraph specflow {
 | PR reviewer says "fix this code" | Code-only | **implement** |
 | Accepted improvement suggestion | Depends on scope | **triage** |
 | Living specs drifted from code | Spec inconsistency | **triage** |
+
+### Paused Work ("Keep Branch")
+
+When Gate 4 results in "keep branch," the cycle pauses but does not close. The branch and its change folder (`openspec/changes/<feature-name>/`) remain intact with all artifacts (proposal, delta specs, tasks). When the user is ready to resume, they trigger a new triage cycle. Triage reads the existing artifacts and routes to the appropriate phase — typically back to `specflow:review` to continue the PR, or to `specflow:implement` if further work is needed.
 
 ---
 
@@ -204,8 +224,9 @@ digraph specflow {
    └── Scaled to complexity (brief if simple, detailed if complex)
 
 5. Generate delta spec
-   ├── Appended as section in design doc AND
-   │   saved to openspec/changes/<feature-name>/specs/
+   ├── Saved to openspec/changes/<feature-name>/specs/ (sole source of truth)
+   ├── proposal.md references the delta specs but does NOT duplicate them
+   │   └── e.g., "See specs/ for full delta requirements"
    ├── Format: ADDED / MODIFIED / REMOVED requirements
    └── Uses RFC 2119 language (MUST, SHALL, SHOULD, MAY)
 
@@ -280,8 +301,13 @@ Living specs get healed naturally as a side effect of every feature cycle.
    └── Spec coverage: every delta requirement maps to at least one task
 
 3. Self-assess confidence (0-10)
-   ├── Factors:
-   │   • All requirements covered?
+   ├── Objective prerequisites for 9+ (ALL must pass):
+   │   • 100% delta spec requirements have 1:1 mapping to plan tasks
+   │   • No net-new external dependencies introduced
+   │   • All referenced file paths verified to exist in code
+   │   • Pattern is well-established in codebase (not novel architecture)
+   │   └── If ANY prerequisite fails → confidence capped at 8
+   ├── Additional factors (for scores 0-8):
    │   • Any ambiguity being interpreted?
    │   • Technical risk or uncertainty?
    │   • Well-understood pattern or novel territory?
@@ -369,13 +395,27 @@ Living specs get healed naturally as a side effect of every feature cycle.
    ├── For EACH comment, evaluate by reading actual code:
    │   │
    │   ├── TRIAGE the comment:
-   │   │   ├── Code-only fix (typo, style, minor logic)
-   │   │   │   └── Fix code → re-verify tests → respond
-   │   │   ├── Spec impact (missing edge case, wrong behavior)
-   │   │   │   └── Update delta spec → fix code → re-verify → respond
+   │   │   │
+   │   │   ├── Trivial fix (typo, style, naming, import order)
+   │   │   │   └── FAST-TRACK: fix in review directly → re-verify
+   │   │   │       tests → push → respond. No routing to implement,
+   │   │   │       no Gate 3. Stays entirely within review.
+   │   │   │
+   │   │   ├── Code-only fix (non-trivial logic, but no spec impact)
+   │   │   │   └── Route to specflow:implement via triage
+   │   │   │
+   │   │   ├── Spec impact — evaluate complexity:
+   │   │   │   ├── Minor (add a guard, handle edge case, ≤ ~10 lines)
+   │   │   │   │   └── Update delta spec → fix in review → re-verify
+   │   │   │   │       → push → respond
+   │   │   │   └── Major (new component, multi-file change, architectural)
+   │   │   │       └── Update delta spec → route to specflow:implement
+   │   │   │           via triage
+   │   │   │
    │   │   ├── Design flaw (wrong approach, architectural issue)
    │   │   │   └── Flag to human: "Design change needed.
    │   │   │       Re-enter brainstorm?" → back to triage
+   │   │   │
    │   │   └── Disagree (comment wrong or based on misunderstanding)
    │   │       └── Respond with technical reasoning, cite code evidence
    │   │
@@ -390,6 +430,8 @@ Living specs get healed naturally as a side effect of every feature cycle.
 - Never blindly agree with reviewer comments — verify against actual code first.
 - Accepted comments that reveal spec gaps update the delta spec immediately.
 - Design-level disagreements route back through triage, not silently "fixed."
+- Trivial fixes (typo, style, naming) are fast-tracked within review — no Gate 3 round-trip.
+- Major spec-impact fixes route to implement via triage — review doesn't become a second implementation engine.
 
 ---
 
@@ -495,7 +537,7 @@ project/
 │   │   └── ...
 │   ├── changes/                        # Active work
 │   │   ├── <feature-name>/
-│   │   │   ├── proposal.md             # Design doc (architecture + delta spec)
+│   │   │   ├── proposal.md             # Design doc (architecture, references specs/)
 │   │   │   ├── specs/                  # Delta specs (ADDED/MODIFIED/REMOVED)
 │   │   │   └── tasks.md               # Implementation plan
 │   │   └── archive/                    # Completed work
@@ -517,9 +559,10 @@ project/
 
 OpenSpec and Superpowers produce different artifact formats. SpecFlow bridges them with minimal changes:
 
-**Design doc (`proposal.md`)** is both:
+**Design doc (`proposal.md`)** is:
 - A Superpowers-style architectural document (Architecture, Components, Data Flow, Error Handling, Testing sections).
-- An OpenSpec proposal with an embedded delta spec section.
+- An OpenSpec proposal that **references** (not embeds) the delta specs in the `specs/` folder.
+- `specs/` is the sole source of truth for delta requirements. `proposal.md` links to them to avoid desync.
 
 **Delta specs** use OpenSpec's native format:
 - `## ADDED Requirements` — new functionality, RFC 2119 keywords.
@@ -554,7 +597,10 @@ OpenSpec and Superpowers produce different artifact formats. SpecFlow bridges th
 1. **Bridge, not replace.** Both upstream projects evolve independently. SpecFlow orchestrates them without forking or reimplementing.
 2. **Code is source of truth.** Specs describe intent. When they disagree, code wins and drift gets flagged and fixed.
 3. **AI self-serves before asking humans.** Questions that can be answered by reading code, docs, tests, or git history are answered by the AI. Humans are only asked for judgment calls.
-4. **Confidence gating reduces unnecessary checkpoints.** High-confidence plans proceed automatically. Low-confidence plans get human review. The threshold (>= 9/10) is deliberately high.
+4. **Confidence gating with objective guardrails.** High-confidence plans proceed automatically. Confidence >= 9 requires passing objective prerequisites (full spec coverage, no new deps, verified paths, established patterns). This prevents overconfident auto-approval.
 5. **Reflection is curated, not auto-applied.** Improvement suggestions are saved for independent human evaluation. Only truly impactful, generalizable, evidence-backed suggestions survive the filter.
 6. **Looping, not linear.** Any feedback can route back to the appropriate phase. PR comments that reveal design flaws go back to brainstorm, not patched over in code.
 7. **Living specs heal naturally.** Drift between code and specs is detected and fixed as a side effect of every feature cycle, not as a separate maintenance task.
+8. **Single source of truth for deltas.** Delta specs live only in `openspec/changes/<feature>/specs/`. Design docs reference them but never duplicate them, preventing desynchronization.
+9. **Review doesn't reimplement implement.** Trivial PR fixes are fast-tracked in review. Non-trivial code changes route to implement via triage. Review handles PR lifecycle and comment triage, not substantial code authoring.
+10. **Triage is routing, not a skill.** The entry decision (what/how/code-only) is orchestrator-level logic performed by the AI at conversation start, not a formal phase with its own process or artifacts.
