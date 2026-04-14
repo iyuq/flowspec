@@ -1,0 +1,6 @@
+{
+  "name": "specflow",
+  "version": "0.1.0",
+  "description": "Bridge between OpenSpec's living documentation and Superpowers' disciplined execution workflow",
+  "type": "module"
+}
