@@ -46,6 +46,7 @@ Read the actual codebase BEFORE anything else. Code is the highest-authority sou
 
 ```
 Read REAL CODE first:
+├── Project inventory (openspec/PROJECT_INVENTORY.md, if it exists — gives module map, priorities, and health signals)
 ├── Project structure (directories, key files)
 ├── Relevant source files for the area being changed
 ├── Existing tests (what's tested, what patterns are used)
