@@ -49,6 +49,8 @@ digraph lifecycle {
     rankdir=TB
 
     trigger [label="User request arrives" shape=doublecircle]
+    has_openspec [label="openspec/ exists?" shape=diamond]
+    init [label="specflow-init" shape=box]
     detect [label="Detect cycle state\n(check artifacts)" shape=diamond]
 
     brainstorm [label="specflow-brainstorm" shape=box]
@@ -63,7 +65,11 @@ digraph lifecycle {
     reflect [label="specflow-reflect" shape=box]
     done [label="Cycle complete" shape=doublecircle]
 
-    trigger -> detect
+    trigger -> has_openspec
+    has_openspec -> init [label="no"]
+    has_openspec -> detect [label="yes"]
+    init -> detect [label="scaffold +\ninventory done"]
+
     detect -> brainstorm [label="no artifacts"]
     detect -> plan [label="proposal.md exists,\nno tasks.md"]
     detect -> implement [label="tasks.md exists,\nwork incomplete"]
@@ -97,6 +103,10 @@ Each gate requires human approval. Skills produce artifacts that the next skill 
 When entering a conversation, check for existing artifacts to determine the current state:
 
 ```
+Check: Does openspec/ directory exist at all?
+├── NO  → Project not initialized. Run specflow-init first.
+└── YES → Continue to cycle detection below.
+
 Check: Does openspec/changes/<feature-name>/ exist?
 │
 ├── NO  → No active cycle. New work starts with specflow-brainstorm.
@@ -128,32 +138,20 @@ When resuming a paused cycle ("Keep Branch" from Gate 4), read the existing arti
 
 ## Cold Start
 
-If the project has no `openspec/` directory yet, that is fine. No bootstrapping is required.
+If the project has no `openspec/` directory yet, run `specflow-init` to bootstrap:
 
-```
-First SpecFlow cycle on a new project:
-├── specflow-brainstorm creates:
-│   ├── openspec/changes/<feature-name>/proposal.md
-│   └── openspec/changes/<feature-name>/specs/*.md
-│
-├── specflow-plan creates:
-│   └── openspec/changes/<feature-name>/tasks.md
-│
-├── specflow-archive creates (after merge):
-│   ├── openspec/specs/        (living specs, from first delta merge)
-│   └── openspec/changes/archive/
-│
-└── specflow-reflect creates:
-    └── openspec/improvements/
-```
+- Creates the directory structure (delegates to OpenSpec CLI if available)
+- Scans the codebase and generates `openspec/PROJECT_INVENTORY.md`
+- Suggests 2-3 starter tasks for the first `specflow-brainstorm` cycle
 
-The directory structure emerges naturally from the first cycle. No `mkdir` or `init` command needed.
+Alternatively, the directory structure can emerge naturally from the first cycle without init — `specflow-brainstorm` handles missing directories gracefully. But `specflow-init` provides a better starting experience with the project inventory.
 
 ## Skill Priority
 
 When multiple skills could apply, SpecFlow skills take precedence over their Superpowers equivalents:
 
 ```
+0. specflow-init            — first-time setup (before any cycle)
 1. specflow-brainstorm   — before any new feature/change (replaces superpowers:brainstorming)
 2. specflow-plan         — only after Gate 1 approval
 3. specflow-implement    — only after Gate 2 approval (or auto-proceed)
