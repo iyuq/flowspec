@@ -1,6 +1,6 @@
 ---
 name: specflow-plan
-description: Use when a brainstorm design has been approved and you need to create an implementation plan. Writes bite-sized TDD tasks, self-assesses confidence, and conditionally skips human review if confidence >= 9 with objective prerequisites met.
+description: "Use when a specflow-brainstorm design has been approved at Gate 1 and openspec/changes/<feature>/proposal.md exists with delta specs"
 ---
 
 # SpecFlow: Plan
@@ -25,6 +25,24 @@ You MUST complete these steps in order:
 3. **Self-assess confidence (0-10)**
 4. **Self-review**
 5. **Gate 2: Conditional human review**
+
+## Prerequisites
+
+Before starting, verify the required artifacts from specflow-brainstorm exist:
+
+```
+Check: openspec/changes/<feature-name>/ exists?
+├── NO  → No approved design. Tell the user to run specflow-brainstorm first. Stop.
+└── YES → Check contents:
+    ├── proposal.md exists?
+    │   ├── NO  → Design incomplete. Run specflow-brainstorm first. Stop.
+    │   └── YES → Continue.
+    └── specs/ directory has delta spec files?
+        ├── NO  → Delta specs missing. Run specflow-brainstorm first. Stop.
+        └── YES → All prerequisites met. Proceed.
+```
+
+If prerequisites are not met, tell the user which skill to run and stop. Do not attempt to proceed without approved design artifacts.
 
 ## Process
 

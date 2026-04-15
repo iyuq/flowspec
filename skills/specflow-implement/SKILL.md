@@ -1,11 +1,34 @@
 ---
 name: specflow-implement
-description: Use when an implementation plan has been approved (or auto-approved at confidence >= 9), or when routed here from specflow-review for targeted code fixes. Has two modes — full mode (from plan) and patch mode (from review).
+description: "Use when a specflow-plan has been approved (or auto-approved at confidence >= 9) and openspec/changes/<feature>/tasks.md exists, or when routed from specflow-review for a targeted patch-mode fix"
 ---
 
 # SpecFlow: Implement
 
 Execute implementation by delegating to Superpowers' TDD, debugging, and verification skills. This skill is intentionally thin — it adds spec-awareness on top of existing execution engines.
+
+## Prerequisites
+
+Check which mode applies and verify the required artifacts exist:
+
+```
+FULL MODE — entry from plan:
+├── Check: openspec/changes/<feature-name>/tasks.md exists?
+│   ├── NO  → No implementation plan. Run specflow-plan first. Stop.
+│   └── YES → Continue.
+├── Check: openspec/changes/<feature-name>/proposal.md exists?
+│   └── (Should exist from brainstorm. If missing, something went wrong.)
+└── Check: openspec/changes/<feature-name>/specs/ has delta specs?
+    └── (Should exist from brainstorm. If missing, something went wrong.)
+
+PATCH MODE — entry from specflow-review:
+├── Check: specific PR comment or feedback was provided?
+│   ├── NO  → No fix target. This mode requires a specific comment to address.
+│   └── YES → Continue.
+└── No tasks.md required. Scope is defined by the comment.
+```
+
+If full-mode prerequisites are not met, tell the user which skill to run and stop. Patch mode is only entered via specflow-review routing — never directly.
 
 ## Two Modes
 

@@ -1,6 +1,6 @@
 ---
 name: specflow-review
-description: Use when implementation has been approved and you need to create a PR, or when PR review comments arrive. Handles PR creation, incoming comment triage with five routing paths (trivial fast-track, code-only fix, spec impact, design flaw, disagree), and the merge decision gate.
+description: "Use when implementation has been human-approved at Gate 3 and you need to create a PR, or when new PR review comments arrive on a SpecFlow-managed PR"
 ---
 
 # SpecFlow: Review
@@ -8,6 +8,28 @@ description: Use when implementation has been approved and you need to create a 
 Create a PR from completed implementation, triage incoming review comments with category-specific routing, and gate the merge decision.
 
 **Announce at start:** "I'm using the specflow-review skill to handle PR review."
+
+## Prerequisites
+
+Before starting, verify the implementation is ready for review:
+
+```
+Check: Feature branch has committed implementation?
+├── NO  → Implementation incomplete. Run specflow-implement first. Stop.
+└── YES → Continue.
+
+Check: openspec/changes/<feature-name>/ has required artifacts?
+├── proposal.md exists?     → Should exist from brainstorm.
+├── specs/ has delta specs?  → Should exist from brainstorm.
+└── tasks.md exists?         → Should exist from plan.
+    If any are missing → something went wrong upstream. Flag to human.
+
+Check: Tests pass on the feature branch?
+├── NO  → Tests failing. Fix before creating PR. Route back to specflow-implement.
+└── YES → All prerequisites met. Proceed.
+```
+
+If entering for PR comment triage (re-entry), prerequisites are already met — the PR exists. Proceed directly to Step 2.
 
 ## Inputs
 

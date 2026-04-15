@@ -1,6 +1,6 @@
 ---
 name: specflow-reflect
-description: "Use when specflow-archive completes — analyzes the completed development cycle and generates curated improvement suggestions with a deliberately high quality bar, saving surviving suggestions for independent human evaluation."
+description: "Use immediately after specflow-archive completes — this is mandatory, never skipped. Do not use independently."
 ---
 
 # SpecFlow: Reflect
@@ -12,6 +12,24 @@ Analyze the completed development cycle and generate curated improvement suggest
 <HARD-GATE>
 NEVER auto-apply improvement suggestions to any skill, workflow, or process file. Suggestions are proposals for human evaluation only. They are saved as pending review and never acted upon automatically.
 </HARD-GATE>
+
+## Prerequisites
+
+Before starting, verify the archive is complete:
+
+```
+Check: openspec/changes/archive/YYYY-MM-DD-<feature-name>/ exists?
+├── NO  → Archive not complete. Run specflow-archive first. Stop.
+└── YES → Check contents:
+    ├── proposal.md exists?  → Design decisions for analysis.
+    ├── specs/ exists?       → Delta specs for coverage review.
+    └── tasks.md exists?     → Plan for comparison with actual execution.
+    If any are missing → archive is incomplete. Flag to human.
+
+Check: openspec/improvements/YYYY-MM-DD-<feature-name>.md already exists?
+├── YES → Reflection already completed for this feature. Stop.
+└── NO  → Proceed with reflection.
+```
 
 ## Inputs
 

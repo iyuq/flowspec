@@ -1,6 +1,6 @@
 ---
 name: specflow-brainstorm
-description: "Use when starting any new feature, change, or when triage routes here from PR feedback or spec drift. Reads real code and living specs, asks only human-judgment questions (0-7), generates design doc with delta spec."
+description: "You MUST use this before any new feature, change, or design work in a project with OpenSpec living specs. Replaces superpowers:brainstorming when OpenSpec is in use. Also use when triage routes here from PR feedback or spec drift."
 ---
 
 # SpecFlow: Brainstorm
@@ -57,6 +57,8 @@ Read REAL CODE first:
 Do not skip this. Do not skim. Read the actual files. Your design quality is bounded by how well you understand the current code.
 
 ### Step 2: Load Living Specs and Detect Drift
+
+**Cold start:** If `openspec/specs/` does not exist or is empty, this is a greenfield project with no living specs yet. Note this, skip drift detection, and proceed to Step 3. The directory structure emerges naturally from the first full cycle — `specflow-archive` creates `openspec/specs/` when merging the first deltas.
 
 ```
 Read openspec/specs/ (living specs):

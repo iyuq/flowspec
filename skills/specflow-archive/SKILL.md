@@ -1,6 +1,6 @@
 ---
 name: specflow-archive
-description: "Use when a PR has been merged or the human approves merge at Gate 4. Merges delta specs into living OpenSpec specs and archives the change folder, keeping living docs always up to date."
+description: "Use when a PR has been merged or the human approves merge at Gate 4 in the specflow-review cycle"
 ---
 
 # SpecFlow: Archive
@@ -8,6 +8,25 @@ description: "Use when a PR has been merged or the human approves merge at Gate 
 Merge delta specs into living specs and archive the change folder, completing the spec lifecycle for a feature.
 
 **Announce at start:** "I'm using the specflow-archive skill to merge deltas into living specs and archive this change."
+
+## Prerequisites
+
+Before starting, verify the merge is complete and artifacts are ready:
+
+```
+Check: Code has been merged (or merge approved at Gate 4)?
+├── NO  → Merge not approved. Complete specflow-review first. Stop.
+└── YES → Continue.
+
+Check: openspec/changes/<feature-name>/ exists (not yet archived)?
+├── NO  → Either already archived, or no change folder exists. Stop.
+└── YES → Check contents:
+    └── specs/ directory has delta spec files?
+        ├── NO  → Nothing to merge into living specs. Flag to human.
+        └── YES → All prerequisites met. Proceed.
+```
+
+If the change folder is already in `openspec/changes/archive/`, this feature has already been archived. Check if specflow-reflect has run — if not, invoke it.
 
 ## Inputs
 
